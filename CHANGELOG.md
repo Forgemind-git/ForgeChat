@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Automation builder save/import** — saving, creating, or importing an
+  automation no longer drops `action` (e.g. Add Tag / Remove Tag), `condition`,
+  or `delay` nodes or collapses branch edges (`yes`/`no`); supported node types
+  and their edges are now preserved end-to-end.
+
 ## [1.2.1] - 2026-06-17
 
 ### Fixed
