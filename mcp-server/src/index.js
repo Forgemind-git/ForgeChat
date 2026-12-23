@@ -267,7 +267,7 @@ server.registerTool('add_tool', {
   inputSchema: {
     agentId: z.union([z.string(), z.number()]).describe('Agent id.'),
     toolType: z.string().describe('Tool type, e.g. "google_sheets".'),
-    config: z.record(z.any()).describe('Tool config object (shape depends on toolType).'),
+    config: z.record(z.string(), z.any()).describe('Tool config object (shape depends on toolType).'),
     isEnabled: z.boolean().optional(),
   },
 }, tool(({ agentId, toolType, config, isEnabled }) =>
@@ -279,7 +279,7 @@ server.registerTool('update_tool', {
   inputSchema: {
     agentId: z.union([z.string(), z.number()]).describe('Agent id.'),
     toolId: z.union([z.string(), z.number()]).describe('Tool id.'),
-    config: z.record(z.any()).optional(),
+    config: z.record(z.string(), z.any()).optional(),
     isEnabled: z.boolean().optional(),
   },
 }, tool(({ agentId, toolId, config, isEnabled }) =>

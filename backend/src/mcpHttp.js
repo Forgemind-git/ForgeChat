@@ -247,7 +247,7 @@ function buildServer(capabilities) {
     inputSchema: {
       agentId: z.union([z.string(), z.number()]),
       toolType: z.string(),
-      config: z.record(z.any()),
+      config: z.record(z.string(), z.any()),
       isEnabled: z.boolean().optional(),
     },
   }, gated(capabilities, 'manage_tools', ({ agentId, toolType, config, isEnabled }) =>
@@ -259,7 +259,7 @@ function buildServer(capabilities) {
     inputSchema: {
       agentId: z.union([z.string(), z.number()]),
       toolId: z.union([z.string(), z.number()]),
-      config: z.record(z.any()).optional(),
+      config: z.record(z.string(), z.any()).optional(),
       isEnabled: z.boolean().optional(),
     },
   }, gated(capabilities, 'manage_tools', ({ agentId, toolId, config, isEnabled }) =>
