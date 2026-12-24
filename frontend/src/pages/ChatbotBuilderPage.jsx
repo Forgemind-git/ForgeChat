@@ -372,7 +372,12 @@ export default function ChatbotBuilderPage({ subParts = [], navigate }) {
 
   const handleSaveBuilder = async ({ config }) => {
     if (!editingChatbot?.id) return;
-    await api.chatbots.update(editingChatbot.id, { config });
+    const updated = await api.chatbots.update(editingChatbot.id, { config });
+    if (updated) {
+      setEditingChatbot(updated);
+      setChatbots(list => list.map(c => c.id === updated.id ? updated : c));
+    }
+    return updated;
   };
 
   const handleToggleStatus = async (nextStatus) => {

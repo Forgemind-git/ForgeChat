@@ -4140,7 +4140,23 @@ const AutomationBuilderView = ({ automation, onBack, onSave, onToggleStatus, act
     if (snap === savedSnapshotRef.current) return true; // nothing to save
     setSaving(true);
     try {
-      await onSave({ config: { nodes, edges } });
+      const saved = await onSave({ config: { nodes, edges } });
+      const persistedConfig = saved?.config;
+      if (persistedConfig && Array.isArray(persistedConfig.nodes) && Array.isArray(persistedConfig.edges)) {
+        const persistedIds = new Set(persistedConfig.nodes.map(n => n?.id));
+        const sameNodes = persistedConfig.nodes.length === nodes.length && nodes.every(n => persistedIds.has(n?.id));
+        const sameEdges = persistedConfig.edges.length === edges.length;
+        if (!sameNodes || !sameEdges) {
+          const syncedNodes = persistedConfig.nodes.map(n => ({ ...n, disabled: n.disabled === true }));
+          const syncedEdges = persistedConfig.edges;
+          const syncedSnap = JSON.stringify({ nodes: syncedNodes, edges: syncedEdges });
+          setNodes(syncedNodes);
+          setEdges(syncedEdges);
+          savedSnapshotRef.current = syncedSnap;
+          setSavedSnapshot(syncedSnap);
+          return true;
+        }
+      }
       savedSnapshotRef.current = snap;
       setSavedSnapshot(snap);
       return true;

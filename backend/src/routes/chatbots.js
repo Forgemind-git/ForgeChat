@@ -3,16 +3,55 @@ const router = express.Router();
 const pool = require('../db');
 const { requirePermission } = require('../middleware/access');
 
+// Node types wired in backend/src/engine/automationEngine.js (NODE_HANDLERS)
+// and exposed in the builder palette. Unwired/legacy node types (e.g. handoff,
+// ai, api, subflow) and malformed entries are stripped on save/import.
+const SUPPORTED_NODE_TYPES = new Set(['trigger', 'message', 'condition', 'delay', 'action']);
+
 /**
- * Automations are linear keyword→message flows: one Keyword Trigger followed by
- * a straight chain of Send Message nodes. This collapses any saved config to
- * that shape:
- *   - keep the (single) trigger node as-is,
- *   - keep message nodes only, in graph order (DFS from the trigger; any
- *     unreachable messages appended so nothing is silently lost),
- *   - drop every other node type (condition/delay/action/handoff/ai/api/subflow),
- *   - rebuild edges as a single linear chain (trigger → msg → msg → …).
- * Idempotent and safe to run on every save and as a one-time migration.
+ * Sanitize an automation config before persistence:
+ *   - keep all supported node types (trigger, message, condition, delay, action)
+ *     with valid non-empty IDs (deduplicated, preserving order and node fields),
+ *   - keep valid non-self-loop edges whose endpoints exist in the kept nodes,
+ *     preserving branch handles (e.g. 'yes', 'no', 'default', 'btn:0', etc.).
+ */
+function sanitizeConfig(config) {
+  if (!config || typeof config !== 'object' || Array.isArray(config)) return config;
+  const rawNodes = Array.isArray(config.nodes) ? config.nodes : [];
+  const rawEdges = Array.isArray(config.edges) ? config.edges : [];
+  if (rawNodes.length === 0) {
+    return rawEdges.length > 0 ? { ...config, nodes: [], edges: [] } : config;
+  }
+
+  const keepNodes = [];
+  const keptIds = new Set();
+  for (const n of rawNodes) {
+    if (!n || typeof n !== 'object') continue;
+    if (n.id == null || n.id === '') continue;
+    if (!SUPPORTED_NODE_TYPES.has(n.type)) continue;
+    if (keptIds.has(n.id)) continue;
+    keptIds.add(n.id);
+    keepNodes.push(n);
+  }
+
+  const keepEdges = [];
+  const seenEdges = new Set();
+  for (const e of rawEdges) {
+    if (!e || typeof e !== 'object') continue;
+    if (e.from == null || e.to == null || e.from === e.to) continue;
+    if (!keptIds.has(e.from) || !keptIds.has(e.to)) continue;
+    const handleKey = e.fromHandle || 'default';
+    const edgeKey = `${String(e.from)}\0${String(e.to)}\0${String(handleKey)}`;
+    if (seenEdges.has(edgeKey)) continue;
+    seenEdges.add(edgeKey);
+    keepEdges.push(e);
+  }
+
+  return { ...config, nodes: keepNodes, edges: keepEdges };
+}
+
+/**
+ * Legacy helper retained for backend/scripts/migrateLinearAutomations.js.
  */
 function sanitizeToLinear(config) {
   if (!config || typeof config !== 'object') return config;
@@ -96,7 +135,7 @@ router.post('/chatbots', requirePermission('chatbot-builder'), async (req, res) 
       `INSERT INTO coexistence.chatbots (name, description, status, trigger_type, config)
        VALUES ($1,$2,$3,$4,$5)
        RETURNING *`,
-      [name.trim(), description || null, status || 'draft', trigger_type || 'keyword', JSON.stringify(sanitizeToLinear(config) || {})]
+      [name.trim(), description || null, status || 'draft', trigger_type || 'keyword', JSON.stringify(sanitizeConfig(config) || {})]
     );
     res.status(201).json(rows[0]);
   } catch (err) {
@@ -122,7 +161,7 @@ router.put('/chatbots/:id', requirePermission('chatbot-builder'), async (req, re
         updated_at = NOW()
        WHERE id = $6
        RETURNING *`,
-      [name ? name.trim() : null, description, status, trigger_type, config ? JSON.stringify(sanitizeToLinear(config)) : null, req.params.id]
+      [name ? name.trim() : null, description, status, trigger_type, config ? JSON.stringify(sanitizeConfig(config)) : null, req.params.id]
     );
     if (rows.length === 0) return res.status(404).json({ error: 'Chatbot not found' });
     res.json(rows[0]);
@@ -188,7 +227,7 @@ router.post('/chatbots/import', requirePermission('chatbot-builder'), async (req
       `INSERT INTO coexistence.chatbots (name, description, status, trigger_type, config)
        VALUES ($1,$2,'inactive',$3,$4)
        RETURNING id, name, description, status, trigger_type, config, created_at, updated_at`,
-      [`${String(a.name).trim()} (imported)`.slice(0, 200), a.description || null, a.trigger_type || 'keyword', JSON.stringify(sanitizeToLinear(a.config) || {})]
+      [`${String(a.name).trim()} (imported)`.slice(0, 200), a.description || null, a.trigger_type || 'keyword', JSON.stringify(sanitizeConfig(a.config) || {})]
     );
     res.status(201).json(rows[0]);
   } catch (err) {
@@ -343,4 +382,4 @@ router.post('/executions/:id/cancel', requirePermission('chatbot-builder'), asyn
   }
 });
 
-module.exports = { router, sanitizeToLinear };
+module.exports = { router, sanitizeConfig, sanitizeToLinear, SUPPORTED_NODE_TYPES };
