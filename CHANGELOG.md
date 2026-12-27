@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **Agent tool secrets were readable by non-admins (CWE-862).** Opening an agent (`GET /api/agents/:id`)
+  returned its tools' full configuration, including HTTP auth headers, to any signed-in user.
+  Non-admins now get header values hidden and the URL cut to its host. Admins are unaffected.
+  If non-admin users have had access to your install, rotate any credentials stored in HTTP tools.
+
 ## [1.2.1] - 2026-06-17
 
 ### Fixed
