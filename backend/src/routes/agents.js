@@ -11,6 +11,7 @@
 const { Router } = require('express');
 const pool = require('../db');
 const { adminOnly } = require('../middleware/access');
+const { agentForUser } = require('../services/agentToolRedaction');
 
 const router = Router();
 
@@ -233,10 +234,11 @@ router.get('/agents/:id', async (req, res) => {
       `SELECT * FROM coexistence.agent_tools WHERE agent_id = $1 ORDER BY id`,
       [req.params.id],
     );
-    res.json({
+    // Tool configs hold secrets (HTTP auth headers): non-admins get them redacted.
+    res.json(agentForUser(req.user, {
       ...agentShape(rows[0]),
       tools: tools.map(toolShape),
-    });
+    }));
   } catch (err) {
     console.error('[agents] get error:', err.message);
     res.status(500).json({ error: 'Failed to fetch agent' });
